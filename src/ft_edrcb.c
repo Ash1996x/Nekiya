@@ -109,8 +109,11 @@ static int ft_collect_lea(ft_ctx* c, const char* symbol, ft_cand* out, int max) 
 
     for (i = 0; i + 7 <= sizeof code && n < max; i++) {
         uint64_t target = 0;
+        uint64_t base = ft_ntos_base(c);
         if (!ft_lea_target(code, sizeof code, rva, i, &target)) continue;
-        if (target < 0xFFFF000000000000ULL) continue;
+        if (!base) continue;
+        target += base;
+        if (!ft_is_kernel_ptr(target)) continue;
         out[n].addr = target;
         n++;
     }
@@ -120,13 +123,6 @@ static int ft_collect_lea(ft_ctx* c, const char* symbol, ft_cand* out, int max) 
                 symbol, rva);
     }
     return n;
-}
-
-static int ft_entry_plausible(uint64_t fn, uint64_t ctx) {
-    if (!ft_is_kernel_ptr(fn)) return 0;
-    if (fn & 0xF) return 0;
-    if (ctx != 0 && !ft_is_kernel_ptr(ctx)) return 0;
-    return 1;
 }
 
 static int ft_in_any_exec(const ft_target* t, int n, uint64_t v) {
@@ -189,12 +185,17 @@ int ft_edr_callbacks(ft_ctx* c, const char* const* drivers, int n) {
             int valid = 0;
 
             for (e = 0; e < FT_CB_MAX_TABLE; e++) {
-                uint64_t fn = 0, ctx = 0;
-                uint64_t at = slot + (uint64_t)e * 16;
-                if (at & 0xF) break;
-                if (ft_km_read64(c, at, &fn) != FTR_VAL) break;
-                if (ft_km_read64(c, at + 8, &ctx) != FTR_VAL) break;
-                if (!ft_entry_plausible(fn, ctx)) break;
+                uint64_t raw = 0;
+                uint64_t block = 0;
+                uint64_t fn = 0;
+                uint64_t at = slot + (uint64_t)e * 8;
+                if (ft_km_read64(c, at, &raw) != FTR_VAL) break;
+                if (raw == 0) continue;
+                if (!ft_is_kernel_ptr(raw)) break;
+                block = raw & ~0xFULL;
+                if (!ft_is_kernel_ptr(block)) continue;
+                if (ft_km_read64(c, block + 8, &fn) != FTR_VAL) continue;
+                if (!ft_is_kernel_ptr(fn)) continue;
                 valid++;
             }
             if (valid == 0) continue;
@@ -203,13 +204,20 @@ int ft_edr_callbacks(ft_ctx* c, const char* const* drivers, int n) {
                     "\"symbol\":\"%s\",\"table\":\"0x%llx\",\"entries\":%d",
                     setters[i], (unsigned long long)slot, valid);
 
-            for (e = 0; e < valid; e++) {
-                uint64_t at = slot + (uint64_t)e * 16;
-                uint64_t fn = 0, ctx = 0;
+            for (e = 0; e < FT_CB_MAX_TABLE; e++) {
+                uint64_t at = slot + (uint64_t)e * 8;
+                uint64_t raw = 0;
+                uint64_t block = 0;
+                uint64_t fn = 0;
                 int which;
 
-                if (ft_km_read64(c, at, &fn) != FTR_VAL) continue;
-                if (ft_km_read64(c, at + 8, &ctx) != FTR_VAL) continue;
+                if (ft_km_read64(c, at, &raw) != FTR_VAL) break;
+                if (raw == 0) continue;
+                if (!ft_is_kernel_ptr(raw)) break;
+                block = raw & ~0xFULL;
+                if (!ft_is_kernel_ptr(block)) continue;
+                if (ft_km_read64(c, block + 8, &fn) != FTR_VAL) continue;
+                if (!ft_is_kernel_ptr(fn)) continue;
                 which = ft_in_any_exec(targets, nt, fn);
                 if (which < 0) continue;
 

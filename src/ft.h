@@ -60,10 +60,12 @@ typedef struct ft_ctx ft_ctx;
 
 struct ft_ctx {
     HANDLE    dev;
+    HANDLE    imp_token;
     int       km_ready;
     uint64_t  ntos_base;
     uint32_t  build;
     int       dry_run;
+    int       dkom;
     int       json_out;
     int       verbose;
     ft_sb     json;
@@ -78,6 +80,8 @@ struct ft_ctx {
     uint32_t  ep_links_off;
     uint32_t  ep_token_off;
     int       ep_luid_delta;
+    uint32_t  ep_image_off;
+    int       ep_image_ready;
     int       ep_ready;
     int       impersonating;
     uint64_t  sys_token;
@@ -145,6 +149,8 @@ int      ft_proc_find_by_pid(ft_ctx* c, uint32_t pid, uint64_t* eproc);
 int      ft_proc_find_by_name(ft_ctx* c, const char* name, uint32_t* pid);
 int      ft_proc_pid_at(ft_ctx* c, uint64_t eproc, uint32_t* pid);
 int      ft_proc_walk(ft_ctx* c, uint64_t* eprocs, int max, int* count);
+int      ft_proc_image_offset(ft_ctx* c, uint32_t* out);
+int      ft_proc_mask_image(ft_ctx* c, uint64_t eproc);
 int      ft_proc_self_luid(ft_ctx* c, uint64_t* luid);
 int      ft_token_id_of_process(ft_ctx* c, uint32_t pid, uint64_t* token_id);
 int      ft_proc_is_system(ft_ctx* c);

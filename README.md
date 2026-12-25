@@ -4,20 +4,20 @@ BYOVD kernel-operations research toolkit.
 
 ![tool](screenshots/tool.png)
 
-Loads a signed vulnerable driver and uses its kernel read/write primitive to perform DKOM process hiding, token manipulation, telemetry disablement, and endpoint protection teardown 
+Loads a signed vulnerable driver and uses its kernel read/write primitive to perform process and driver name masking, privilege elevation, telemetry disablement, and endpoint protection teardown. Default operations avoid modifying PatchGuard-monitored list links.
 
 ## Capabilities
 
 | Action | Flag | Description |
 |--------|------|-------------|
-| Hide Process | `--hide <pid>` | Unlink EPROCESS from ActiveProcessLinks |
+| Hide Process | `--hide <pid>` | Mask EPROCESS image name (KPP-safe) |
 | Hide Process | `--hide-name <name>` | Same, resolved by image name |
-| Hide Driver | `--hide-driver <name>` | Unlink from PsLoadedModuleList |
+| Hide Driver | `--hide-driver <name>` | Mask LDR module names in PsLoadedModuleList (KPP-safe) |
 | Blind | `--blind` | Disable telemetry + EDR without deleting services |
 | Nuke | `--nuke` | Full teardown: blind + service deletion + policy wipe |
-| Elevate | `--elevate <pid\|self>` | Replace target's primary token with SYSTEM |
+| Elevate | `--elevate <pid\|self>` | Apply a SYSTEM token to the caller or a target process |
 | Launch | `--launch <exe>` | Spawn process as SYSTEM |
-| Launch As | `--launch-as <pid> <exe>` | Spawn using a specific process's token |
+| Launch As | `--launch-as <pid> <exe>` | Spawn process using a specific process's token |
 | HVCI Off | `--hvci-off` | Disable Hypervisor Code Integrity + driver blocklist |
 
 ## Blind / Nuke Pipeline
@@ -58,7 +58,7 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    CLI["nekiya.exe\n(admin)"] -->|"token steal\n(DKOM)"| SYS["SYSTEM"]
+    CLI["nekiya.exe\n(admin)"] -->|"SYSTEM token"| SYS["SYSTEM"]
     SYS -->|"CreateService"| SVC["Service\nProcess"]
     SVC -->|"kernel R/W"| DRV["msft.sys\n(BYOVD)"]
     SVC -->|"blind_run()"| PIPE["Pipeline"]
@@ -84,11 +84,24 @@ Blind/nuke runs inside a one-shot Windows service installed at runtime. The SCM 
 --sys <path>            Path to BYOVD driver (default: msft.sys beside nekiya.exe)
 --visible               Launch payloads with a visible console
 --keep-services         --nuke: disable services instead of deleting
---edr <name>            Extra EDR driver for callback removal
+--dkom                  Legacy list unlink for --hide/--hide-driver (KPP-unsafe)
+--edr <name>            Extra EDR driver for callback enumeration
+--edr-nullify           Remove matching registered callbacks instead of only listing them
 --kill <name>           Extra process name to terminate
 --arg <value>           Argument appended to the last --launch
 --                      Remaining args go to the last --launch
 ```
+
+## PatchGuard safety
+
+Windows 11 24H2 and newer PatchGuard contexts cross-check process and module lists. Unlinking `EPROCESS.ActiveProcessLinks` or `PsLoadedModuleList` can raise `CRITICAL_STRUCTURE_CORRUPTION` (0x109) within minutes.
+
+- `--hide` and `--hide-name` mask `EPROCESS.ImageFileName` and leave the process list linked.
+- `--hide-driver` masks `FullDllName` and `BaseDllName` and leaves `PsLoadedModuleList` linked.
+- `--dkom` opts into the legacy list unlink behavior for either action.
+- `--elevate self` uses a SYSTEM impersonation token; `--launch` and `--launch-as` assign a duplicated token to a suspended child through `ProcessAccessToken`.
+- `--elevate <pid>` uses `ProcessAccessToken` when the target accepts it and otherwise falls back to an in-place token swap with a held system-token reference.
+- PPL clearing uses the build-specific `EPROCESS.Protection` offset and updates only the protection type bits.
 
 ## Examples
 
