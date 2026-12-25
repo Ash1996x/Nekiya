@@ -19,3 +19,9 @@ jobs:
         run: |
           set "PATH=${{ steps.msys2.outputs.msys2-location }}\mingw64\bin;%PATH%"
           build.bat
+      - name: Smoke test token launch
+        shell: cmd
+        run: |
+          set "PATH=${{ steps.msys2.outputs.msys2-location }}\mingw64\bin;%PATH%"
+          out\nekiya.exe --launch C:\Windows\System32\cmd.exe --arg /c --arg exit
+          out\nekiya.exe --launch-as 4 C:\Windows\System32\cmd.exe --arg /c --arg exit
