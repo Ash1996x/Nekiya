@@ -247,7 +247,7 @@ int ft_disarm_live(ft_ctx* ctx) {
         }
     }
     if (had_prev) {
-        SetThreadToken(NULL, prev);
+        if (!SetThreadToken(NULL, prev)) RevertToSelf();
         CloseHandle(prev);
     } else {
         RevertToSelf();

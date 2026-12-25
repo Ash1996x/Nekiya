@@ -997,7 +997,7 @@ int ft_impersonate_ti(ft_ctx* c) {
 void ft_revert_ti(void) {
     if (!g_ti_token) return;
     if (g_ti_had_prev && g_ti_prev_token) {
-        SetThreadToken(NULL, g_ti_prev_token);
+        if (!SetThreadToken(NULL, g_ti_prev_token)) SetThreadToken(NULL, NULL);
         CloseHandle(g_ti_prev_token);
     } else {
         SetThreadToken(NULL, NULL);

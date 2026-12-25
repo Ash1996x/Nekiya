@@ -105,6 +105,7 @@ static HANDLE ft_duplicate_token_for_pid(uint32_t pid, int primary) {
     CloseHandle(proc);
     if (!DuplicateTokenEx(tok, TOKEN_ALL_ACCESS, NULL, SecurityImpersonation,
                           type, &dup)) {
+        dup = NULL;
         if (!DuplicateTokenEx(tok, MAXIMUM_ALLOWED, NULL, SecurityImpersonation,
                               type, &dup)) {
             CloseHandle(tok);
